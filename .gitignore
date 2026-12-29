@@ -17,3 +17,6 @@ desktop.ini
 *.pyc
 __pycache__/
 .workbuddy-ai/
+
+.vercel
+.env*

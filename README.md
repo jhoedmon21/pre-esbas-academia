@@ -22,6 +22,12 @@ Seis módulos, 37 lecciones, 100 preguntas con solucionario, evaluación permane
 
 ![Historietas con cámara 35 mm](docs/img/historietas-camara.jpg)
 
+## Demo en línea
+
+- **Aplicación web:** <https://pre-esbas-academia.vercel.app>
+- **Código fuente:** <https://github.com/jhoedmon21/pre-esbas-academia>
+- **PDF del banco de preguntas:** <https://pre-esbas-academia.vercel.app/assets/pdf/Banco_Preguntas_Aspirantes_CGBVP.pdf>
+
 ## Cómo usarla
 
 No requiere compilación ni conexión a internet:
@@ -73,6 +79,7 @@ pip install reportlab pymupdf pillow playwright
 python generar_pdf.py            # regenera el PDF del banco de preguntas
 python tools/smoke_test.py       # 54 comprobaciones funcionales (requiere Chrome)
 python tools/motion_test.py      # 42 comprobaciones de animación y cámara 35 mm
+python tools/live_check.py       # 17 comprobaciones contra el sitio publicado en Vercel
 ```
 
 Las pruebas usan Playwright con Chrome instalado y esperan el servidor en `http://127.0.0.1:8765` (`python -m http.server 8765 --bind 127.0.0.1`).
