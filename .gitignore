@@ -1,0 +1,19 @@
+# --- Material fuente (no se publica) ---
+R.D 006-2025 GUIA DE PREPARACION DE ASPIRANTES A BOMBERO.pdf
+guia_texto.txt
+guia_limpia.txt
+
+# --- Artefactos de pruebas y despliegue ---
+tools/shots/
+tools/pdf_pages/
+tools/smoke_out.txt
+.vercel/
+.env
+
+# --- Sistema y editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.pyc
+__pycache__/
+.workbuddy-ai/

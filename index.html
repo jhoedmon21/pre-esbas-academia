@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PRE-ESBAS: academia interactiva para aspirantes a bombero voluntario del CGBVP. Cursos, evaluaciones permanentes, historietas, simuladores y banco de 100 preguntas.">
+  <title>PRE-ESBAS · Academia del Aspirante CGBVP</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101820'/%3E%3Cpath d='M32 10c3 11 15 15 15 29a15 15 0 0 1-30 0c0-6 3-10 6-13 0 5 2 7 5 7-1-9 2-17 4-23z' fill='%23F6C453'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+      <a class="brand" href="#/home" aria-label="PRE-ESBAS, ir al inicio">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="bmHelmet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#D99A1C"/></linearGradient>
+          </defs>
+          <path d="M32 4 8 13v17c0 14 10 24 24 30 14-6 24-16 24-30V13z" fill="#E5482D"/>
+          <path d="M32 8 12 15.5V30c0 11.5 8 20 20 25.5C44 50 52 41.5 52 30V15.5z" fill="#101820"/>
+          <path d="M17 31c0-10 7-17 15-19 8 2 15 9 15 19z" fill="url(#bmHelmet)"/>
+          <path d="M13 31c6 5 32 5 38 0 2 3-1 7-6 8-8 2-18 2-26 0-5-1-8-5-6-8z" fill="#F6C453"/>
+          <path d="M32 21c2 5 7 6 7 12a7 7 0 0 1-14 0c0-3 2-5 3-6 0 2 1 3 2 3-1-4 1-7 2-9z" fill="#E5482D"/>
+        </svg>
+        <span class="brand-text"><strong>PRE-ESBAS</strong><span>Academia del aspirante</span></span>
+      </a>
+
+      <div>
+        <div class="side-label">Aprender</div>
+        <nav class="side-nav" style="margin-top:8px">
+          <a class="nav-link" href="#/home" data-nav="home"><span id="navIcoHome"></span>Inicio</a>
+          <a class="nav-link" href="#/cursos" data-nav="cursos"><span id="navIcoCursos"></span>Mis cursos</a>
+          <a class="nav-link" href="#/historietas" data-nav="historietas"><span id="navIcoComics"></span>Historietas</a>
+          <a class="nav-link" href="#/laboratorio" data-nav="laboratorio"><span id="navIcoLab"></span>Laboratorio</a>
+        </nav>
+      </div>
+
+      <div>
+        <div class="side-label">Evaluación permanente</div>
+        <nav class="side-nav" style="margin-top:8px">
+          <a class="nav-link" href="#/evaluacion" data-nav="evaluacion"><span id="navIcoEval"></span>Evaluación<span class="nav-count" id="navQuizCount">0/6</span></a>
+          <a class="nav-link" href="#/errores" data-nav="errores"><span id="navIcoErr"></span>Cuaderno de errores<span class="nav-count" id="navErrCount">0</span></a>
+        </nav>
+      </div>
+
+      <div>
+        <div class="side-label">Recursos</div>
+        <nav class="side-nav" style="margin-top:8px">
+          <a class="nav-link pdf-link" href="assets/pdf/Banco_Preguntas_Aspirantes_CGBVP.pdf" target="_blank" rel="noopener"><span id="navIcoPdf"></span>Banco de preguntas PDF<span class="nav-count" style="background:rgba(246,196,83,.16);color:#F6D78E">100</span></a>
+        </nav>
+      </div>
+
+      <div class="side-progress" id="sideProgress">
+        <div class="side-ring">
+          <svg viewBox="0 0 58 58" aria-hidden="true"><circle class="ring-bg" cx="29" cy="29" r="24"/><circle class="ring-val" id="sideRing" cx="29" cy="29" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8"/></svg>
+          <b id="sidePct">0%</b>
+        </div>
+        <div class="side-progress-text">
+          <strong id="sideLevel">Aspirante</strong>
+          <span id="sideProgressText">0 de 37 lecciones completadas</span>
+        </div>
+      </div>
+      <div class="side-foot"><strong>Guía R.D. N.° 006-2025</strong><br>CGBVP · DIGEFA · Preparación PRE-ESBAS</div>
+    </aside>
+    <div class="side-scrim" id="sideScrim"></div>
+
+    <!-- MAIN -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Abrir menú" data-action="toggle-sidebar"></button>
+          <nav class="breadcrumbs" id="breadcrumbs" aria-label="Migas de pan"></nav>
+        </div>
+        <div class="topbar-right">
+          <span class="chip streak" id="topStreak" title="Racha de estudio"></span>
+          <span class="chip xp" id="topXp" title="Experiencia acumulada"></span>
+          <span class="chip session-chip hidden" id="topSession" data-action="resume-session" role="button" tabindex="0"></span>
+          <a class="btn btn-dark pdf-top" href="assets/pdf/Banco_Preguntas_Aspirantes_CGBVP.pdf" target="_blank" rel="noopener" id="topPdf"></a>
+          <a class="icon-btn" href="assets/pdf/Banco_Preguntas_Aspirantes_CGBVP.pdf" target="_blank" rel="noopener" aria-label="Abrir banco de preguntas PDF" id="topPdfIcon"></a>
+        </div>
+      </header>
+      <main class="view" id="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal-root hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></div>
+
+  <script src="assets/js/art.js"></script>
+  <script src="assets/js/data-m1.js"></script>
+  <script src="assets/js/data-m2.js"></script>
+  <script src="assets/js/data-m3.js"></script>
+  <script src="assets/js/data-m4.js"></script>
+  <script src="assets/js/data-m5.js"></script>
+  <script src="assets/js/data-m6.js"></script>
+  <script src="assets/js/questions.js"></script>
+  <script src="assets/js/comics.js"></script>
+  <script src="assets/vendor/anime.umd.min.js"></script>
+  <script src="assets/js/motion.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
