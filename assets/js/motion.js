@@ -299,6 +299,24 @@
       return;
     }
 
+    if (name === 'trivias') {
+      rise(qs('.page-head', view), { y: 16, duration: 480 });
+      rise(qs('.stat-card', view), { y: 22, stagger: 70, start: 70, duration: 500 });
+      rise(qs('.trivia-feature', view), { y: 24, start: 130, duration: 560 });
+      rise(qs('.trivia-deck', view), { y: 24, stagger: 70, start: 190, duration: 520 });
+      rise(qs('.trivia-rule', view), { y: 20, stagger: 60, start: 220, duration: 480 });
+      rise(qs('.section', view), { y: 24, start: 260, duration: 520 });
+      return;
+    }
+
+    if (name === 'trivia') {
+      rise(qs('.session-top', view), { y: 14, duration: 460 });
+      rise(qs('.trivia-hud', view), { y: 16, start: 70, duration: 480 });
+      rise(qs('.trivia-aside > *', view), { y: 20, stagger: 70, start: 160, duration: 480 });
+      triviaQuestion(0);
+      return;
+    }
+
     rise(Array.from(view.children), { y: 18, stagger: 60, duration: 520 });
   }
 
@@ -437,6 +455,76 @@
   }
 
   /* ========================================================================
+     TRIVIAS RELÁMPAGO: pregunta, veredicto, puntaje y resultado de ronda
+     ======================================================================== */
+  function triviaQuestion(dir) {
+    if (!allowed()) return;
+    const card = document.querySelector('#triviaCard .trivia-card');
+    if (!card) return;
+    const from = dir < 0 ? -28 : (dir > 0 ? 28 : 0);
+    auto(card, { opacity: [0, 1], translateX: [from, 0], translateY: dir ? [0, 0] : [12, 0], duration: 400, ease: 'outQuart' });
+    const opts = card.querySelectorAll('.option-btn');
+    if (opts.length) auto(opts, { opacity: [0, 1], translateY: [10, 0], duration: 360, ease: 'outQuart', delay: ST(45, { start: 110 }) });
+  }
+
+  function triviaVerdict(ok) {
+    if (!allowed()) return;
+    const card = document.querySelector('#triviaCard .trivia-card');
+    if (!card) return;
+    const fb = card.querySelector('.q-feedback');
+    if (fb) auto(fb, { opacity: [0, 1], translateY: [12, 0], duration: 320, ease: 'outQuart' });
+    const good = card.querySelector('.option-btn.correct');
+    const bad = card.querySelector('.option-btn.wrong');
+    if (good) auto(good, { scale: [0.97, 1.03, 1], duration: 440, ease: 'outQuad' });
+    if (bad) auto(bad, { translateX: [0, -7, 6, -4, 3, 0], duration: 440, ease: 'inOutSine' });
+    const next = card.querySelector('#trNextBtn');
+    if (next) pop(next, { from: 0.92, duration: 360, delay: 90 });
+    if (ok) {
+      const st = document.getElementById('trStreak');
+      if (st) auto(st, { scale: [1, 1.12, 1], duration: 460, ease: 'outQuad' });
+      const sc = document.getElementById('trScore');
+      if (sc) auto(sc, { scale: [1, 1.14, 1], duration: 420, ease: 'outQuad' });
+    } else {
+      auto(card, { translateX: [0, -9, 8, -5, 3, 0], duration: 420, ease: 'inOutSine' });
+      const hearts = document.getElementById('trHearts');
+      if (hearts) auto(hearts, { scale: [1, 0.9, 1.05, 1], duration: 460, ease: 'outQuad' });
+      const lost = document.querySelector('#trHearts .th-heart.lost');
+      if (lost) auto(lost, { scale: [1.35, 1], rotate: [-12, 0], duration: 520, ease: 'outBack' });
+    }
+  }
+
+  function triviaScore(from, to) {
+    if (!allowed() || from === to) return;
+    const el = document.getElementById('trScore');
+    if (!el) return;
+    const state = { v: from };
+    A(state, {
+      v: to, duration: 620, ease: 'outQuart',
+      onUpdate: function () { el.textContent = Math.round(state.v).toLocaleString('es-PE'); },
+      onComplete: function () { el.textContent = to.toLocaleString('es-PE'); }
+    });
+  }
+
+  function triviaEnd(view) {
+    if (!allowed()) return;
+    result(view); // anillo, porcentaje, estadísticas y revisión
+    const sc = view.querySelector('#trFinalScore');
+    if (sc) {
+      const to = parseInt(sc.getAttribute('data-to'), 10) || 0;
+      const state = { v: 0 };
+      A(state, {
+        v: to, duration: 1200, ease: 'outQuart', delay: 80,
+        onUpdate: function () { sc.textContent = Math.round(state.v).toLocaleString('es-PE'); },
+        onComplete: function () { sc.textContent = to.toLocaleString('es-PE'); }
+      });
+    }
+    const rank = view.querySelector('.trivia-rank');
+    if (rank) pop(rank, { from: 0.9, duration: 560, delay: 420 });
+    const side = view.querySelector('.tr-result-side');
+    if (side) pop(side, { from: 0.92, duration: 700 });
+  }
+
+  /* ========================================================================
      TOQUE EN BOTONES Y TARJETAS
      ======================================================================== */
   function tap(el) {
@@ -456,6 +544,10 @@
     camera: camera,
     cameraToggle: cameraToggle,
     camOn: camOn,
+    triviaQuestion: triviaQuestion,
+    triviaVerdict: triviaVerdict,
+    triviaScore: triviaScore,
+    triviaEnd: triviaEnd,
     reset: clearScoped
   };
 })();

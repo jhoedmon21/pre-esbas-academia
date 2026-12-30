@@ -49,13 +49,17 @@
   /* ==========================================================================
      2. ESTADO Y PERSISTENCIA
      ========================================================================== */
+  function defaultTrivia() {
+    return { plays: 0, perfect: 0, totalPoints: 0, totalCorrect: 0, totalAnswered: 0, best: {}, decksPlayed: {}, history: [] };
+  }
   function defaultState() {
     return {
       completed: {}, checks: {}, quizzes: {},
       exam: { best: 0, attempts: 0, passed: false },
       history: [], errors: {}, xp: 0,
       streak: { count: 0, last: null },
-      lastLesson: null, session: null
+      lastLesson: null, session: null,
+      trivia: defaultTrivia()
     };
   }
   function loadState() {
@@ -72,6 +76,10 @@
       s.history = Array.isArray(s.history) ? s.history : [];
       s.exam = Object.assign({ best: 0, attempts: 0, passed: false }, s.exam || {});
       s.streak = Object.assign({ count: 0, last: null }, s.streak || {});
+      s.trivia = Object.assign(defaultTrivia(), s.trivia || {});
+      s.trivia.best = s.trivia.best || {};
+      s.trivia.decksPlayed = s.trivia.decksPlayed || {};
+      s.trivia.history = Array.isArray(s.trivia.history) ? s.trivia.history : [];
       return s;
     } catch (e) { return defaultState(); }
   }
@@ -79,7 +87,7 @@
   let S = null; // sesión de evaluación activa (en memoria)
   let modalCb = null;
   let toastTimer = null;
-  const timers = { session: null, epra: null, vpp: null };
+  const timers = { session: null, epra: null, vpp: null, trivia: null };
 
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* sin espacio: se ignora */ }
@@ -142,7 +150,7 @@
      ========================================================================== */
   function injectIcons() {
     const map = {
-      navIcoHome: 'home', navIcoCursos: 'route', navIcoComics: 'comic', navIcoLab: 'flask',
+      navIcoHome: 'home', navIcoCursos: 'route', navIcoComics: 'comic', navIcoLab: 'flask', navIcoTrivia: 'bolt',
       navIcoEval: 'clipboard', navIcoErr: 'notebook', navIcoPdf: 'file', menuBtn: 'menu', topPdfIcon: 'file'
     };
     Object.keys(map).forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ico(map[id], id === 'menuBtn' ? 20 : 18); });
@@ -163,6 +171,7 @@
     const sl = $('#sideLevel'); if (sl) sl.textContent = lv.name;
     const spt = $('#sideProgressText'); if (spt) spt.textContent = o.done + ' de ' + o.total + ' lecciones completadas';
     const nq = $('#navQuizCount'); if (nq) nq.textContent = qp + '/' + MODULES.length;
+    const nt = $('#navTriviaCount'); if (nt) nt.textContent = triviaDecksPlayed() + '/' + TRIVIA_DECKS.length;
     const ne = $('#navErrCount'); if (ne) { ne.textContent = ec; ne.classList.toggle('alert', ec > 0); }
     const stx = $('#topStreakText'); if (stx) { const cs = currentStreak(); stx.textContent = cs + (cs === 1 ? ' día' : ' días'); }
     const xtx = $('#topXpText'); if (xtx) xtx.textContent = fmt(state.xp || 0) + ' XP';
@@ -238,6 +247,7 @@
       if (r0.seg[0] !== 'sesion' || S.key !== k0) pauseSession();
     }
     clearLabTimers();
+    clearTrivia();
 
     const r = parseHash();
     const seg = r.seg;
@@ -272,6 +282,15 @@
       if (cid && COMICBY[cid]) after = () => { const el = document.getElementById(cid); if (el) el.scrollIntoView({ block: 'start' }); };
     } else if (p0 === 'laboratorio') {
       html = viewLab(); section = 'laboratorio'; crumbs = [{ label: 'Inicio', href: '#/home' }, { label: 'Laboratorio' }]; title = 'Laboratorio'; after = mountLab;
+    } else if (p0 === 'trivias') {
+      html = viewTrivias(); section = 'trivias'; crumbs = [{ label: 'Inicio', href: '#/home' }, { label: 'Trivias' }]; title = 'Trivias relámpago';
+    } else if (p0 === 'trivia') {
+      const deck = DECKBY[seg[1]];
+      if (deck) {
+        html = viewTrivia(deck); section = 'trivias';
+        crumbs = [{ label: 'Inicio', href: '#/home' }, { label: 'Trivias', href: '#/trivias' }, { label: deck.title }];
+        title = 'Trivia · ' + deck.title; after = mountTrivia;
+      } else { html = viewNotFound(); title = 'No encontrado'; }
     } else if (p0 === 'sesion') {
       const kind = seg[1] || '', arg = decodeURIComponent(seg[2] || '');
       const key = kind + ':' + arg;
@@ -444,7 +463,7 @@
       '<div class="hero-copy">' +
       '<span class="hero-badge"><i class="dot"></i>Edición PRE-ESBAS 2026</span>' +
       '<h1>Forja tu ruta hacia <span>bombero voluntario</span></h1>' +
-      '<p>Seis módulos, ' + TOTAL_LESSONS + ' lecciones y ' + QS.length + ' preguntas alineadas a la Guía de Preparación para Aspirantes a Bombero del CGBVP. Aprende con historietas y simuladores, y demuestra lo aprendido con evaluaciones permanentes.</p>' +
+      '<p>Seis módulos, ' + TOTAL_LESSONS + ' lecciones y ' + QS.length + ' preguntas alineadas a la Guía de Preparación para Aspirantes a Bombero del CGBVP. Aprende con historietas, trivias y simuladores, y demuestra lo aprendido con evaluaciones permanentes.</p>' +
       '<div class="hero-cta"><a class="btn btn-primary btn-lg" href="' + ctaHref + '">' + ico('play', 18) + ' ' + ctaLabel + '</a><a class="btn btn-light btn-lg" href="#/evaluacion">' + ico('clipboard', 18) + ' Evaluarme</a></div>' +
       '<div class="hero-stats"><div class="hero-stat"><b>' + MODULES.length + '</b><span>Módulos</span></div><div class="hero-stat"><b>' + TOTAL_LESSONS + '</b><span>Lecciones</span></div><div class="hero-stat"><b>' + QS.length + '</b><span>Preguntas</span></div><div class="hero-stat"><b>' + COMICS.length + '</b><span>Historietas</span></div></div>' +
       '</div><div class="hero-art-wrap">' + window.heroArt() + '</div></section>' +
@@ -456,6 +475,10 @@
 
       '<section class="section"><div class="section-head"><div><span class="eyebrow">Aprende con imágenes</span><h2>Historietas para recordar</h2><p>Una escena por módulo para fijar la idea clave. Cuatro viñetas, un concepto que no olvidarás.</p></div><a class="text-link" href="#/historietas">Ver todas ' + ico('arrowRight', 15) + '</a></div>' +
       '<div class="comic-teasers">' + teasers + '</div></section>' +
+
+      '<section class="section"><div class="trivia-band"><div class="trivia-band-copy"><span class="eyebrow">Aprende jugando</span><h3>Trivias relámpago: <span>¿cuánto recuerdas?</span></h3><p>' + TRIVIA_TIME + ' segundos por pregunta, ' + TRIVIA_LIVES + ' vidas y comodín 50/50. Un reto rápido para medir lo aprendido, encadenar rachas y sumar XP.</p>' +
+      '<div class="trivia-band-chips"><span class="tb-chip">' + ico('clock', 14) + ' ' + TRIVIA_TIME + ' s por pregunta</span><span class="tb-chip">' + ico('heart', 14) + ' ' + TRIVIA_LIVES + ' vidas</span><span class="tb-chip">' + ico('fire', 14) + ' Racha x' + (TDATA.comboMax || 3) + '</span><span class="tb-chip">' + ico('spark', 14) + ' Comodín 50/50</span></div></div>' +
+      '<div class="trivia-band-side"><span class="tb-record">' + (triviaTopScore() ? 'Mejor puntaje: <b>' + fmt(triviaTopScore()) + ' pts</b>' : 'Aún sin récord: estrena tu primera trivia') + '</span><a class="btn btn-gold btn-lg" href="#/trivias">' + ico('bolt', 18) + ' Jugar trivia</a></div></div></section>' +
 
       '<section class="section"><div class="pdf-band"><div><h3>Tu banco de preguntas <span>en PDF</span></h3><p>' + QS.length + ' preguntas con clave de respuestas, solucionario comentado y referencia a las páginas de la guía. Ideal para estudiar sin conexión o imprimir.</p></div>' +
       '<a class="btn btn-gold btn-lg" href="assets/pdf/Banco_Preguntas_Aspirantes_CGBVP.pdf" target="_blank" rel="noopener">' + ico('download', 18) + ' Descargar PDF</a></div></section>';
@@ -785,6 +808,484 @@
   }
 
   /* ==========================================================================
+     8B. TRIVIAS RELÁMPAGO — juego de preguntas cronometradas
+     --------------------------------------------------------------------------
+     Una ronda mezcla alternativa múltiple (banco oficial de 100 preguntas) y
+     verdadero o falso (assets/js/trivia.js). Cada pregunta tiene 15 segundos,
+     3 vidas, bonus de velocidad y multiplicador por racha. Las trivias no
+     escriben en el cuaderno de errores: su resultado vive en state.trivia.
+     ========================================================================== */
+  const TDATA = window.TRIVIA_DATA || { vf: [], decks: {}, ranks: [] };
+  const TRIVIA_DECKS = (function () {
+    const list = [];
+    const reto = TDATA.decks && TDATA.decks.reto;
+    if (reto) list.push(Object.assign({}, reto, { id: 'reto', moduleId: null, mixed: true }));
+    MODULES.forEach(function (m) {
+      list.push({
+        id: m.id, moduleId: m.id, mixed: false, kicker: 'Módulo ' + m.num, title: m.shortTitle,
+        desc: '8 preguntas de ' + m.shortTitle + ': 6 de alternativa múltiple y 2 de verdadero o falso.',
+        icon: m.icon, color: m.color, tint: m.tint, count: 8
+      });
+    });
+    return list;
+  })();
+  const DECKBY = {};
+  TRIVIA_DECKS.forEach(function (d) { DECKBY[d.id] = d; });
+  const TRIVIA_LIVES = TDATA.lives || 3;
+  const TRIVIA_TIME = TDATA.timePerQ || 15;
+  const TRIVIA_RING = 2 * Math.PI * 26; // circunferencia del anillo de tiempo (r = 26)
+  let TR = null;                          // ronda activa (en memoria, como S)
+
+  function triviaState() {
+    if (!state.trivia) state.trivia = defaultTrivia();
+    const t = state.trivia;
+    t.best = t.best || {}; t.decksPlayed = t.decksPlayed || {};
+    t.history = Array.isArray(t.history) ? t.history : [];
+    return t;
+  }
+  function triviaDecksPlayed() {
+    const dp = triviaState().decksPlayed || {};
+    return Object.keys(dp).filter(function (k) { return dp[k] > 0 && DECKBY[k]; }).length;
+  }
+  function triviaTopScore() {
+    const b = triviaState().best || {}; let m = 0;
+    Object.keys(b).forEach(function (k) { if (b[k] && b[k].score > m) m = b[k].score; });
+    return m;
+  }
+  function triviaMultiplier(streak) {
+    return Math.min(TDATA.comboMax || 3, 1 + (TDATA.comboStep || 0.25) * Math.max(0, streak - 1));
+  }
+  function fmtMult(m) { return 'x' + (Math.round(m * 100) / 100); }
+  function triviaPoints(remaining, limit, streakAfter) {
+    const speed = Math.round(Math.max(0, Math.min(1, remaining / limit)) * (TDATA.speedBonus || 50));
+    return Math.round(((TDATA.basePoints || 100) + speed) * triviaMultiplier(streakAfter));
+  }
+  function triviaRank(acc) {
+    const ranks = TDATA.ranks || [];
+    for (let i = 0; i < ranks.length; i++) if (acc >= ranks[i].min) return ranks[i];
+    return { name: 'Aspirante', icon: 'bolt', min: 0 };
+  }
+
+  /* --- construcción de la ronda: preguntas mezcladas y opciones barajadas --- */
+  function vfToQuestion(v) {
+    return {
+      type: 'vf', vid: v.id, qid: null, module: v.module, topic: v.topic || 'Verdadero o falso', level: '',
+      page: v.page, q: v.s, options: ['Verdadero', 'Falso'], answer: v.a ? 0 : 1, explanation: v.why
+    };
+  }
+  function mcToQuestion(q) {
+    const order = shuffle([0, 1, 2, 3]);
+    return {
+      type: 'mc', qid: q.id, vid: null, module: q.module, topic: q.topic, level: q.level, page: q.page,
+      q: q.q, options: order.map(function (i) { return q.options[i]; }), answer: order.indexOf(q.answer), explanation: q.explanation
+    };
+  }
+  function buildTriviaRound(deck) {
+    const out = [];
+    const vf = TDATA.vf || [];
+    if (deck.mixed) {
+      // 6 MC (una por módulo) + 2 MC extra + 4 V/F = 12 preguntas
+      const used = {};
+      MODULES.forEach(function (m) {
+        const pool = QS.filter(function (q) { return q.module === m.id; });
+        const pick = shuffle(pool).slice(0, 1);
+        pick.forEach(function (q) { used[q.id] = 1; out.push(mcToQuestion(q)); });
+      });
+      shuffle(QS.filter(function (q) { return !used[q.id]; })).slice(0, 2).forEach(function (q) { out.push(mcToQuestion(q)); });
+      shuffle(vf).slice(0, 4).forEach(function (v) { out.push(vfToQuestion(v)); });
+      return shuffle(out);
+    }
+    // Trivia de módulo: 6 MC + 2 V/F = 8 preguntas
+    shuffle(QS.filter(function (q) { return q.module === deck.moduleId; })).slice(0, 6).forEach(function (q) { out.push(mcToQuestion(q)); });
+    shuffle(vf.filter(function (v) { return v.module === deck.moduleId; })).slice(0, 2).forEach(function (v) { out.push(vfToQuestion(v)); });
+    return shuffle(out);
+  }
+
+  /* --- vistas --- */
+  function viewTrivias() {
+    const tr = triviaState();
+    const reto = DECKBY.reto;
+    const decks = TRIVIA_DECKS.filter(function (d) { return d.id !== 'reto'; });
+    const top = triviaTopScore();
+    const acc = tr.totalAnswered ? Math.round(tr.totalCorrect / tr.totalAnswered * 100) : 0;
+    const playedDecks = triviaDecksPlayed();
+
+    const stats = '<div class="stat-grid">' +
+      '<div class="stat-card"><div class="sc-top"><span>Rondas jugadas</span>' + ico('bolt', 17) + '</div><b>' + (tr.plays || 0) + '</b><span class="sub">' + playedDecks + ' de ' + TRIVIA_DECKS.length + ' trivias con marca</span></div>' +
+      '<div class="stat-card"><div class="sc-top"><span>Mejor puntaje</span>' + ico('trophy', 17) + '</div><b>' + (top ? fmt(top) : '—') + '</b><span class="sub">' + (reto && tr.best.reto ? 'Récord en el reto relámpago' : 'Aún sin récord: juega tu primera ronda') + '</span></div>' +
+      '<div class="stat-card"><div class="sc-top"><span>Precisión</span>' + ico('target', 17) + '</div><b>' + (tr.totalAnswered ? acc + '<small>%</small>' : '—') + '</b><span class="sub">' + (tr.totalAnswered ? tr.totalCorrect + ' de ' + tr.totalAnswered + ' respuestas acertadas' : 'Cada acierto cuenta') + '</span></div>' +
+      '<div class="stat-card"><div class="sc-top"><span>Rondas perfectas</span>' + ico('award', 17) + '</div><b>' + (tr.perfect || 0) + '</b><span class="sub">Sin fallos ni tiempos agotados</span></div></div>';
+
+    const bestReto = reto ? tr.best.reto : null;
+    const feature = reto
+      ? '<section class="trivia-feature"><div class="trivia-feature-copy"><span class="eyebrow">Reto relámpago</span><h2>12 preguntas, ' + TRIVIA_TIME + ' segundos cada una</h2>' +
+        '<p>Alternativa múltiple y verdadero o falso de los seis módulos, todo en una sola ronda. Acierta rápido, encadena rachas y cuida tus ' + TRIVIA_LIVES + ' vidas: es la trivia más completa de la academia.</p>' +
+        '<ul class="exam-points"><li>' + ico('check', 15) + ' 12 preguntas sorpresa</li><li>' + ico('check', 15) + ' ' + TRIVIA_TIME + ' segundos por pregunta</li><li>' + ico('check', 15) + ' ' + TRIVIA_LIVES + ' vidas y comodín 50/50</li><li>' + ico('check', 15) + ' Racha hasta x' + (TDATA.comboMax || 3) + '</li></ul>' +
+        '<button type="button" class="btn btn-primary btn-lg" data-action="start-trivia" data-deck="reto">' + ico('play', 18) + ' ' + (bestReto ? 'Jugar de nuevo' : '¡Jugar reto relámpago!') + '</button></div>' +
+        '<div class="trivia-feature-side"><div class="big">12<small> preguntas</small></div><p>Récord del reto: <b>' + (bestReto ? fmt(bestReto.score) + ' pts · ' + bestReto.accuracy + '%' : 'sin marca') + '</b></p>' +
+        '<button type="button" class="btn btn-gold btn-block" data-action="start-trivia" data-deck="reto">' + ico('bolt', 16) + ' Comenzar</button></div></section>'
+      : '';
+
+    const deckCards = '<div class="trivia-decks">' + decks.map(function (d) {
+      const b = tr.best[d.id]; const plays = tr.decksPlayed[d.id] || 0;
+      return '<div class="trivia-deck" style="--mc:' + d.color + ';--mt:' + d.tint + '"><div class="trivia-deck-top"><span class="mc-icon">' + ico(d.icon, 19) + '</span><span class="td-best">' + (b ? 'Récord <b>' + fmt(b.score) + '</b>' : 'Sin marca') + '</span></div>' +
+        '<span class="td-kicker">' + esc(d.kicker) + '</span><h3>' + esc(d.title) + '</h3>' +
+        '<p>' + d.count + ' preguntas · ' + TRIVIA_TIME + ' s por pregunta · ' + TRIVIA_LIVES + ' vidas. ' + (b ? 'Mejor: ' + b.accuracy + '% de acierto y ' + b.maxStreak + ' seguidas.' : 'Alternativa múltiple y verdadero o falso.') + '</p>' +
+        '<div class="td-foot"><span class="pill ' + (b ? (b.accuracy === 100 ? 'pill-gold' : 'pill-green') : 'pill-muted') + '">' + (b ? (b.accuracy === 100 ? 'Perfecta' : 'Jugada') : 'Sin jugar') + '</span>' +
+        '<button type="button" class="btn ' + (b ? 'btn-ghost' : 'btn-primary') + ' btn-sm" data-action="start-trivia" data-deck="' + d.id + '">' + ico('play', 14) + ' ' + (plays ? 'Repetir' : 'Jugar') + '</button></div></div>';
+    }).join('') + '</div>';
+
+    const rules = '<section class="section"><div class="section-head"><div><span class="eyebrow">Cómo funciona</span><h2>Reglas de la trivia</h2><p>Rápida, con vidas y con comodín: así se juega una ronda relámpago.</p></div></div><div class="trivia-rules">' +
+      '<div class="trivia-rule"><span class="tr-ico">' + ico('clock', 20) + '</span><h4>' + TRIVIA_TIME + ' segundos</h4><p>Responde antes de que se agote el anillo. Cuanto antes aciertes, mayor es el bonus de velocidad (hasta +' + (TDATA.speedBonus || 50) + ' pts).</p></div>' +
+      '<div class="trivia-rule"><span class="tr-ico">' + ico('heart', 20) + '</span><h4>' + TRIVIA_LIVES + ' vidas</h4><p>Cada fallo o tiempo agotado cuesta un corazón y reinicia la racha. Sin corazones, la ronda termina.</p></div>' +
+      '<div class="trivia-rule"><span class="tr-ico">' + ico('fire', 20) + '</span><h4>Racha hasta x' + (TDATA.comboMax || 3) + '</h4><p>Cada acierto seguido sube el multiplicador: x1.25, x1.5… hasta x' + (TDATA.comboMax || 3) + '. Un fallo lo devuelve a x1.</p></div>' +
+      '<div class="trivia-rule"><span class="tr-ico">' + ico('spark', 20) + '</span><h4>Comodín 50/50</h4><p>Una vez por ronda puedes eliminar dos opciones incorrectas en una pregunta de alternativa múltiple.</p></div>' +
+      '</div></section>';
+
+    const hist = tr.history.slice(0, 8);
+    const historyHtml = '<section class="section"><div class="section-head"><div><span class="eyebrow">Tus rondas</span><h2>Últimas trivias</h2><p>Puntuación, precisión y racha de tus rondas más recientes.</p></div></div>' +
+      (hist.length === 0
+        ? '<div class="empty-state"><div class="big-ico">' + ico('bolt', 26) + '</div><h3>Aún no has jugado ninguna trivia</h3><p>Elige el reto relámpago o la trivia de un módulo. En menos de dos minutos sabrás cuánto recuerdas.</p><button type="button" class="btn btn-primary" data-action="start-trivia" data-deck="reto">' + ico('play', 16) + ' Jugar reto relámpago</button></div>'
+        : '<div class="table-wrap"><table class="data-table history-table"><thead><tr><th>Fecha</th><th>Trivia</th><th>Puntos</th><th>Aciertos</th><th>Racha</th><th>XP</th></tr></thead><tbody>' +
+          hist.map(function (h) {
+            return '<tr><td>' + esc(fmtDate(h.date)) + '</td><td><strong>' + esc(h.title) + '</strong>' + (h.perfect ? ' <span class="pill pill-gold">Perfecta</span>' : (h.over ? ' <span class="pill pill-ember">Sin vidas</span>' : '')) + '</td><td><strong>' + fmt(h.score) + '</strong></td><td>' + h.correct + '/' + h.seen + ' <span class="muted">(' + h.accuracy + '%)</span></td><td>' + h.maxStreak + '</td><td>+' + h.xp + '</td></tr>';
+          }).join('') + '</tbody></table></div>') + '</section>';
+
+    return '<div class="page-head"><span class="eyebrow">Aprende jugando</span><h1>Trivias relámpago</h1><p>Preguntas de los seis módulos contrarreloj: ' + TRIVIA_TIME + ' segundos por pregunta, ' + TRIVIA_LIVES + ' vidas, rachas que multiplican tus puntos y un comodín 50/50. Suma XP y rompe tus récords sin ensuciar tu cuaderno de errores.</p></div>' +
+      stats + feature +
+      '<section class="section"><div class="section-head"><div><span class="eyebrow">Elige tu trivia</span><h2>Una trivia por módulo</h2><p>Ocho preguntas de cada módulo, con alternativa múltiple y verdadero o falso.</p></div><span class="pill pill-gold">' + ico('bolt', 13) + ' ' + playedDecks + '/' + TRIVIA_DECKS.length + ' con marca</span></div>' + deckCards + '</section>' + rules + historyHtml;
+  }
+
+  function viewTrivia(deck) {
+    const tr = triviaState();
+    const best = tr.best[deck.id];
+    return '<div class="session-wrap trivia-wrap" style="--mc:' + deck.color + ';--mt:' + deck.tint + '">' +
+      '<div class="session-top"><div class="session-title"><div class="eyebrow">' + esc(deck.kicker || 'Trivia relámpago') + ' · ' + deck.count + ' preguntas</div><h1>' + esc(deck.title) + '</h1></div>' +
+      '<div class="session-tools">' + (best ? '<span class="pill pill-gold">Récord ' + fmt(best.score) + ' pts</span>' : '') + '<button type="button" class="btn btn-ghost btn-sm" data-action="trivia-exit">' + ico('close', 15) + ' Salir</button></div></div>' +
+      '<div id="triviaHudWrap"></div>' +
+      '<div class="session-grid trivia-grid"><div id="triviaCard"></div>' +
+      '<aside class="session-aside trivia-aside">' +
+      '<div class="palette-card tr-side-card"><h4>Comodín</h4><button type="button" class="btn btn-gold btn-block btn-sm" id="trLifelineBtn" data-action="trivia-lifeline"></button><p class="tr-side-hint" id="trLifelineHint"></p></div>' +
+      '<div class="palette-card tr-side-card tr-rules-mini"><h4>Cómo se puntúa</h4><ul class="tr-mini-list">' +
+      '<li>' + ico('check', 14) + ' <span>Acierto: <b>' + (TDATA.basePoints || 100) + ' pts</b> + hasta <b>+' + (TDATA.speedBonus || 50) + '</b> por velocidad.</span></li>' +
+      '<li>' + ico('fire', 14) + ' <span>Racha: cada acierto seguido sube el multiplicador hasta <b>x' + (TDATA.comboMax || 3) + '</b>.</span></li>' +
+      '<li>' + ico('heart', 14) + ' <span>Fallo o tiempo agotado: pierdes una vida y la racha.</span></li>' +
+      '</ul></div>' +
+      '<p class="hint">Las trivias no envían preguntas al cuaderno de errores. Al terminar verás la explicación de cada fallo.</p>' +
+      '</aside></div></div>';
+  }
+
+  /* --- HUD: corazones, anillo de tiempo, puntos, racha y avance --- */
+  function heartsHtml(n) {
+    let h = '';
+    for (let i = 0; i < TRIVIA_LIVES; i++) h += '<span class="th-heart' + (i < n ? '' : ' lost') + '" aria-hidden="true">' + ico('heart', 22) + '</span>';
+    return h;
+  }
+  function triviaHudHtml() {
+    return '<div class="trivia-hud card" id="triviaHud">' +
+      '<div class="th-lives" id="trHearts" role="img" aria-label="' + TR.lives + ' vidas de ' + TRIVIA_LIVES + '">' + heartsHtml(TR.lives) + '</div>' +
+      '<div class="th-timer" id="trTimer" role="timer" aria-label="Tiempo restante"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="tr-ring-bg" cx="32" cy="32" r="26"/><circle class="tr-ring-val" id="trRing" cx="32" cy="32" r="26" stroke-dasharray="' + TRIVIA_RING.toFixed(2) + '" stroke-dashoffset="0"/></svg><b id="trTimerText">' + Math.ceil(TR.remaining) + '</b></div>' +
+      '<div class="th-score"><span>Puntos</span><b id="trScore">' + fmt(TR.score) + '</b></div>' +
+      '<div class="th-streak" id="trStreak"><span>Racha</span><b id="trStreakMult">x1</b><small id="trStreakText">sin racha</small></div>' +
+      '<div class="th-progress"><div class="bar"><i id="trProgBar" style="width:0%"></i></div><span id="trProgText">1 de ' + TR.qs.length + '</span></div>' +
+      '</div>';
+  }
+  function updateTriviaHud() {
+    if (!TR) return;
+    const hearts = $('#trHearts');
+    if (hearts) { hearts.innerHTML = heartsHtml(TR.lives); hearts.setAttribute('aria-label', TR.lives + ' vidas de ' + TRIVIA_LIVES); }
+    const sc = $('#trScore'); if (sc) sc.textContent = fmt(TR.score);
+    const mult = $('#trStreakMult'); if (mult) mult.textContent = fmtMult(triviaMultiplier(Math.max(1, TR.streak)));
+    const stx = $('#trStreakText'); if (stx) stx.textContent = TR.streak >= 2 ? TR.streak + ' seguidas' : 'sin racha';
+    const sw = $('#trStreak'); if (sw) sw.classList.toggle('hot', TR.streak >= 2);
+    const bar = $('#trProgBar'); if (bar) bar.style.width = Math.round(TR.results.length / TR.qs.length * 100) + '%';
+    const pt = $('#trProgText'); if (pt) pt.textContent = (TR.cur + 1) + ' de ' + TR.qs.length;
+  }
+  function updateTriviaTimer() {
+    if (!TR) return;
+    const ring = $('#trRing'), txt = $('#trTimerText'), wrap = $('#trTimer');
+    if (!ring || !txt) return;
+    const frac = TR.limit ? Math.max(0, Math.min(1, TR.remaining / TR.limit)) : 0;
+    ring.setAttribute('stroke-dashoffset', (TRIVIA_RING * (1 - frac)).toFixed(2));
+    const secs = Math.max(0, Math.ceil(TR.remaining));
+    if (txt.textContent !== String(secs)) txt.textContent = String(secs);
+    if (wrap) { wrap.classList.toggle('warn', frac <= 0.5 && frac > 0.25); wrap.classList.toggle('danger', frac <= 0.25); }
+  }
+  function updateTriviaLifeline() {
+    const btn = $('#trLifelineBtn'), hint = $('#trLifelineHint');
+    if (!btn || !TR) return;
+    const q = TR.qs[TR.cur];
+    const mc = !!(q && q.type === 'mc');
+    const used = !!TR.lifelineUsed;
+    btn.disabled = used || TR.status !== 'playing' || !mc;
+    btn.classList.toggle('used', used);
+    btn.innerHTML = ico('spark', 15) + ' <span>' + (used ? 'Comodín usado' : 'Comodín 50/50') + '</span>';
+    if (hint) hint.textContent = used
+      ? 'Ya lo usaste en esta ronda: las siguientes preguntas van sin comodín.'
+      : (mc ? 'Elimina dos opciones incorrectas. Solo una vez por ronda.' : 'Disponible en la siguiente pregunta de alternativa múltiple (no en verdadero o falso).');
+  }
+
+  /* --- tarjeta de pregunta --- */
+  function triviaCardHtml() {
+    const q = TR.qs[TR.cur];
+    const fb = TR.status === 'feedback';
+    const res = fb ? TR.results[TR.results.length - 1] : null;
+    const m = MODBY[q.module] || { shortTitle: '' };
+    const letters = q.type === 'vf' ? ['V', 'F'] : LETTERS;
+    const chosen = res ? res.chosen : null;
+    const hid = TR.hidden || [];
+    const opts = q.options.map(function (o, i) {
+      let cls = '';
+      if (fb) {
+        if (i === q.answer) cls = 'correct';
+        else if (i === chosen) cls = 'wrong';
+        else cls = hid.indexOf(i) >= 0 ? 'dim removed' : 'dim';
+      } else if (hid.indexOf(i) >= 0) cls = 'dim removed';
+      const dis = fb || hid.indexOf(i) >= 0;
+      return '<button type="button" class="option-btn ' + cls + '" data-action="trivia-opt" data-i="' + i + '" ' + (dis ? 'disabled' : '') + ' aria-pressed="' + (chosen === i) + '"><span class="letter">' + letters[i] + '</span><span>' + esc(o) + '</span></button>';
+    }).join('');
+    let feedback = '', foot = '';
+    if (fb && res) {
+      let title, body;
+      if (res.ok) {
+        title = '¡Correcto! <b>+' + fmt(res.pts) + ' pts</b>';
+        body = (res.mult > 1 ? 'Racha de ' + TR.streak + ' · multiplicador ' + fmtMult(res.mult) + ' · bonus de velocidad +' + res.speed + '. ' : 'Bonus de velocidad +' + res.speed + '. ') + esc(q.explanation) + ' <span class="muted">Fuente: ' + esc(q.page) + '.</span>';
+      } else {
+        title = res.timedOut ? '¡Se acabó el tiempo!' : 'Incorrecto';
+        body = '<b>Respuesta correcta:</b> ' + letters[q.answer] + '. ' + esc(q.options[q.answer]) + '.<br>' + esc(q.explanation) + ' <span class="muted">Fuente: ' + esc(q.page) + '.</span>';
+      }
+      feedback = '<div class="q-feedback ' + (res.ok ? 'ok' : 'no') + '" role="status" aria-live="polite"><div class="fb-title">' + ico(res.ok ? 'check' : 'close', 16) + ' ' + title + '</div>' + body + '</div>';
+      const last = TR.cur >= TR.qs.length - 1 || TR.lives <= 0;
+      foot = '<div class="session-foot"><div class="left"><span class="trivia-hint">' + (res.ok ? 'Siguiente pregunta en un instante…' : 'Lee la explicación con calma y continúa.') + '</span></div>' +
+        '<div class="right"><button type="button" class="btn btn-primary btn-sm" data-action="trivia-next" id="trNextBtn">' + ico(last ? 'send' : 'arrowRight', 15) + ' ' + (last ? 'Ver resultado' : 'Siguiente') + '</button></div></div>';
+    }
+    return '<article class="question-card card trivia-card" data-type="' + q.type + '">' +
+      '<div class="q-meta"><span class="pill pill-muted">Pregunta ' + (TR.cur + 1) + ' de ' + TR.qs.length + '</span>' +
+      '<span class="pill pill-blue">' + esc(m.shortTitle) + '</span>' +
+      '<span class="pill ' + (q.type === 'vf' ? 'pill-violet' : 'pill-gold') + '">' + (q.type === 'vf' ? 'Verdadero o falso' : 'Opción múltiple') + '</span>' +
+      (q.type === 'mc' && q.topic ? '<span class="pill pill-gold">' + esc(q.topic) + '</span>' : '') + '</div>' +
+      '<h2 class="q-text">' + esc(q.q) + '</h2>' +
+      '<div class="options" role="group" aria-label="Opciones de respuesta">' + opts + '</div>' + feedback + foot + '</article>';
+  }
+  function renderTriviaCard() {
+    const box = $('#triviaCard'); if (!box || !TR) return;
+    box.innerHTML = triviaCardHtml();
+    updateTriviaLifeline();
+  }
+
+  /* --- reloj de la ronda --- */
+  function scheduleTriviaAdvance(ms) {
+    if (!TR) return;
+    if (TR.autoTimer) { clearTimeout(TR.autoTimer); TR.autoTimer = null; }
+    TR.autoPending = true;
+    TR.autoTimer = setTimeout(function () {
+      if (!TR || TR.status !== 'feedback' || TR.paused) return;
+      TR.autoPending = false; TR.autoTimer = null; advanceTrivia();
+    }, ms);
+  }
+  function triviaTick() {
+    if (!TR) return;
+    const now = Date.now();
+    if (TR.paused || TR.status !== 'playing') { TR._last = now; return; }
+    const dt = Math.min(1, Math.max(0, (now - TR._last) / 1000));
+    TR._last = now;
+    TR.remaining = Math.max(0, TR.remaining - dt);
+    updateTriviaTimer();
+    if (TR.remaining <= 0) triviaTimeout();
+  }
+  function startTriviaTimer() {
+    stopTriviaTimer();
+    if (!TR) return;
+    TR._last = Date.now();
+    timers.trivia = setInterval(triviaTick, 100);
+  }
+  function stopTriviaTimer() { if (timers.trivia) { clearInterval(timers.trivia); timers.trivia = null; } }
+  function clearTrivia() {
+    if (TR && TR.autoTimer) { clearTimeout(TR.autoTimer); TR.autoTimer = null; }
+    stopTriviaTimer();
+    TR = null;
+  }
+  function triviaSyncTime() {
+    if (!TR || TR.status !== 'playing') return;
+    const now = Date.now();
+    if (!TR.paused) TR.remaining = Math.max(0, TR.remaining - Math.min(1, Math.max(0, (now - TR._last) / 1000)));
+    TR._last = now;
+  }
+  function resumeTrivia() {
+    if (!TR || !TR.paused) return;
+    TR.paused = false; TR._last = Date.now();
+    if (TR.autoPending && TR.status === 'feedback') scheduleTriviaAdvance(700);
+  }
+  function openTriviaExit() {
+    if (!TR) return;
+    TR.paused = true;
+    openModal('<h3 id="modalTitle">¿Salir de la trivia?</h3><p>Se perderá el avance de esta ronda: puntaje, racha y vidas. Los récords que ya tenías se conservan.</p><div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="cancel-modal">Seguir jugando</button><button type="button" class="btn btn-primary" data-action="confirm-trivia-exit">Salir de la trivia</button></div>');
+  }
+
+  /* --- responder, comodín, avanzar, terminar --- */
+  function triviaAnswer(i) {
+    if (!TR || TR.status !== 'playing') return;
+    const q = TR.qs[TR.cur];
+    if (i < 0 || i >= q.options.length) return;
+    if ((TR.hidden || []).indexOf(i) >= 0) return;
+    triviaSyncTime();
+    const ok = i === q.answer;
+    TR.status = 'feedback'; TR.locked = true;
+    let pts = 0, mult = 1, speed = 0;
+    if (ok) {
+      TR.streak += 1; TR.maxStreak = Math.max(TR.maxStreak, TR.streak); TR.correct += 1;
+      mult = triviaMultiplier(TR.streak);
+      speed = Math.round(Math.max(0, Math.min(1, TR.remaining / TR.limit)) * (TDATA.speedBonus || 50));
+      pts = triviaPoints(TR.remaining, TR.limit, TR.streak);
+      TR.score += pts;
+    } else {
+      TR.streak = 0; TR.lives -= 1;
+    }
+    TR.results.push({ q: q, chosen: i, ok: ok, timedOut: false, pts: pts, mult: mult, speed: speed, remaining: TR.remaining });
+    const prevScore = TR.score - pts;
+    renderTriviaCard();
+    updateTriviaHud();
+    if (FX && FX.triviaScore) FX.triviaScore(prevScore, TR.score);
+    if (FX && FX.triviaVerdict) FX.triviaVerdict(ok);
+    if (TR.lives <= 0) scheduleTriviaAdvance(1900);
+    else if (ok) scheduleTriviaAdvance(1700);
+  }
+  function triviaTimeout() {
+    if (!TR || TR.status !== 'playing') return;
+    const q = TR.qs[TR.cur];
+    TR.remaining = 0; TR.status = 'feedback'; TR.locked = true; TR.streak = 0; TR.lives -= 1;
+    TR.results.push({ q: q, chosen: null, ok: false, timedOut: true, pts: 0, mult: 1, speed: 0, remaining: 0 });
+    renderTriviaCard();
+    updateTriviaHud();
+    updateTriviaTimer();
+    if (FX && FX.triviaVerdict) FX.triviaVerdict(false);
+    if (TR.lives <= 0) scheduleTriviaAdvance(2100);
+  }
+  function advanceTrivia() {
+    if (!TR || TR.status !== 'feedback') return;
+    if (TR.autoTimer) { clearTimeout(TR.autoTimer); TR.autoTimer = null; }
+    TR.autoPending = false;
+    if (TR.lives <= 0 || TR.cur >= TR.qs.length - 1) { endTrivia(); return; }
+    TR.cur += 1; TR.status = 'playing'; TR.locked = false; TR.remaining = TR.limit; TR._last = Date.now();
+    TR.hidden = []; TR.lifelineActive = false;
+    renderTriviaCard();
+    updateTriviaHud();
+    updateTriviaTimer();
+    if (FX && FX.triviaQuestion) FX.triviaQuestion(1);
+  }
+  function useLifeline() {
+    if (!TR || TR.status !== 'playing' || TR.lifelineUsed) return;
+    const q = TR.qs[TR.cur];
+    if (q.type !== 'mc') { toast('El comodín 50/50 solo se puede usar en preguntas de alternativa múltiple.'); return; }
+    TR.lifelineUsed = true; TR.lifelineActive = true;
+    TR.hidden = shuffle(q.options.map(function (_, i) { return i; }).filter(function (i) { return i !== q.answer; })).slice(0, 2);
+    renderTriviaCard();
+    if (FX && FX.pop) FX.pop($('#trLifelineBtn'), { from: 0.9, duration: 360 });
+    toast('Comodín 50/50: quedan dos opciones.');
+  }
+
+  function triviaEndHtml(rec, T) {
+    const rank = triviaRank(rec.accuracy);
+    const C = 2 * Math.PI * 62;
+    let h1, p;
+    if (rec.perfect) { h1 = '¡Ronda perfecta!'; p = 'Acertaste las <b>' + rec.total + '</b> preguntas sin un solo fallo y sumaste <b>' + fmt(rec.score) + '</b> puntos.'; }
+    else if (rec.over) { h1 = 'Se acabaron las vidas'; p = 'Respondiste <b>' + rec.correct + '</b> de <b>' + rec.seen + '</b> preguntas antes de quedarte sin corazones. Vuelve a intentarlo: ya conoces el terreno.'; }
+    else if (rec.accuracy >= 80) { h1 = '¡Buen ritmo!'; p = 'Acertaste <b>' + rec.correct + '</b> de <b>' + rec.seen + '</b> preguntas y sumaste <b>' + fmt(rec.score) + '</b> puntos. Te faltó poco para la ronda perfecta.'; }
+    else if (rec.accuracy >= 50) { h1 = 'Ronda completada'; p = 'Acertaste <b>' + rec.correct + '</b> de <b>' + rec.seen + '</b> preguntas y sumaste <b>' + fmt(rec.score) + '</b> puntos. Revisa abajo los fallos y su explicación.'; }
+    else { h1 = 'A seguir entrenando'; p = 'Acertaste <b>' + rec.correct + '</b> de <b>' + rec.seen + '</b> preguntas. Lee cada explicación y repite la trivia: cada ronda suma.'; }
+    const recordPill = rec.record ? '<span class="pill pill-gold">' + ico('trophy', 13) + ' Nuevo récord' + (rec.perfect ? ' · perfecta' : '') + '</span>' : '';
+
+    const ordered = T.results.map(function (r, i) { return { r: r, n: i + 1 }; }).sort(function (a, b) { return (a.r.ok === b.r.ok) ? a.n - b.n : (a.r.ok ? 1 : -1); });
+    const failed = ordered.filter(function (x) { return !x.r.ok; });
+    const review = ordered.map(function (x) {
+      const r = x.r, q = r.q, m = MODBY[q.module] || { shortTitle: '' };
+      const letters = q.type === 'vf' ? ['V', 'F'] : LETTERS;
+      const pill = r.ok ? '<span class="pill pill-green">Correcta</span>' : (r.timedOut ? '<span class="pill pill-gold">Tiempo agotado</span>' : '<span class="pill pill-ember">Incorrecta</span>');
+      const opts = q.options.map(function (o, i) {
+        let cls = ''; if (i === q.answer) cls = 'ok'; else if (i === r.chosen) cls = 'bad';
+        const tag = i === q.answer ? ' <b>· Respuesta correcta</b>' : (i === r.chosen ? ' · Tu respuesta' : '');
+        return '<div class="review-opt ' + cls + '"><span class="rl">' + letters[i] + '</span><span>' + esc(o) + tag + '</span></div>';
+      }).join('');
+      return '<article class="review-item ' + (r.ok ? '' : 'bad') + '"><div class="ri-top"><span class="pill pill-muted">' + x.n + '</span><span class="pill pill-blue">' + esc(m.shortTitle) + '</span>' +
+        (q.type === 'vf' ? '<span class="pill pill-violet">Verdadero o falso</span>' : '<span class="pill pill-gold">' + esc(q.topic) + '</span>') +
+        (r.ok && r.pts ? '<span class="pill pill-gold">+' + fmt(r.pts) + ' pts</span>' : '') + pill + '</div>' +
+        '<h3>' + esc(q.q) + '</h3>' + opts + '<div class="review-why"><b>Por qué:</b> ' + esc(q.explanation) + ' <b>Fuente:</b> ' + esc(q.page) + ' de la guía.</div></article>';
+    }).join('');
+
+    return '<div class="session-wrap trivia-wrap trivia-result-wrap" style="--mc:' + (T.deck.color || 'var(--ember)') + '">' +
+      '<section class="trivia-result card">' +
+      '<div class="tr-result-copy"><span class="eyebrow">Trivia · ' + esc(rec.title) + ' · ' + esc(fmtDate(rec.date)) + '</span>' +
+      '<h1>' + h1 + '</h1><p>' + p + '</p>' +
+      '<div class="trivia-rank"><span class="tr-rank-ico">' + ico(rank.icon || 'award', 22) + '</span><div><small>Rango de la ronda</small><strong>' + esc(rank.name) + '</strong></div>' + recordPill + '<span class="tr-xp">+' + fmt(rec.xp) + ' XP</span></div>' +
+      '<div class="result-stats"><div class="result-stat"><b>' + fmt(rec.score) + '</b><span>Puntos</span></div><div class="result-stat"><b>' + rec.correct + '/' + rec.seen + '</b><span>Aciertos</span></div><div class="result-stat"><b>' + rec.maxStreak + '</b><span>Racha máx.</span></div><div class="result-stat"><b>' + rec.lives + '</b><span>Vidas</span></div><div class="result-stat"><b>+' + fmt(rec.xp) + '</b><span>XP</span></div></div>' +
+      '<div class="result-actions"><button type="button" class="btn btn-primary" data-action="start-trivia" data-deck="' + rec.deckId + '">' + ico('refresh', 16) + ' Jugar de nuevo</button>' +
+      '<a class="btn btn-ghost" href="#/trivias">' + ico('bolt', 16) + ' Otro reto</a>' +
+      (errorCount() > 0 ? '<a class="btn btn-ghost" href="#/errores">' + ico('notebook', 16) + ' Cuaderno de errores</a>' : '') + '</div></div>' +
+      '<div class="tr-result-side"><div class="tr-points"><small>Puntuación</small><b id="trFinalScore" data-to="' + rec.score + '">' + fmt(rec.score) + '</b><span>puntos</span></div>' +
+      '<div class="result-ring ' + (rec.accuracy >= 70 ? '' : 'fail') + '"><svg viewBox="0 0 150 150" aria-hidden="true"><circle class="ring-bg" cx="75" cy="75" r="62"/><circle class="ring-val" cx="75" cy="75" r="62" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - rec.accuracy / 100)).toFixed(1) + '"/></svg><b>' + rec.accuracy + '%<small>Acierto</small></b></div></div>' +
+      '</section>' +
+      '<div class="review-head"><h2>Revisión de la ronda</h2><p>' + (failed.length ? 'Empieza por las ' + failed.length + (failed.length === 1 ? ' pregunta fallada' : ' preguntas falladas') + ': cada una trae su explicación y la página de la guía.' : 'No fallaste ninguna pregunta. ¡Impecable!') + (rec.completed ? '' : ' La ronda terminó en la pregunta ' + rec.seen + ' de ' + rec.total + '.') + '</p></div>' +
+      '<div class="review-list">' + review + '</div></div>';
+  }
+
+  function endTrivia() {
+    if (!TR) return;
+    if (TR.autoTimer) { clearTimeout(TR.autoTimer); TR.autoTimer = null; }
+    stopTriviaTimer();
+    const T = TR;
+    T.status = 'ended';
+    const seen = T.results.length, correct = T.correct, total = T.qs.length;
+    const acc = seen ? Math.round(correct / seen * 100) : 0;
+    const completed = seen >= total, perfect = completed && correct === total, over = T.lives <= 0;
+    const xp = Math.round(T.score / (TDATA.xpDivisor || 20)) + (perfect ? (TDATA.perfectXp || 40) : 0);
+    const now = Date.now();
+    const tr = triviaState();
+    tr.plays = (tr.plays || 0) + 1;
+    tr.totalPoints = (tr.totalPoints || 0) + T.score;
+    tr.totalCorrect = (tr.totalCorrect || 0) + correct;
+    tr.totalAnswered = (tr.totalAnswered || 0) + seen;
+    if (perfect) tr.perfect = (tr.perfect || 0) + 1;
+    tr.decksPlayed[T.deckId] = (tr.decksPlayed[T.deckId] || 0) + 1;
+    const prevBest = tr.best[T.deckId] || null;
+    const isRecord = !prevBest || T.score > prevBest.score;
+    if (isRecord) tr.best[T.deckId] = { score: T.score, correct: correct, seen: seen, total: total, accuracy: acc, maxStreak: T.maxStreak, date: new Date(now).toISOString() };
+    const rec = {
+      id: 't' + now.toString(36) + Math.floor(Math.random() * 46656).toString(36),
+      deckId: T.deckId, title: T.deck.title, score: T.score, correct: correct, seen: seen, total: total,
+      accuracy: acc, maxStreak: T.maxStreak, lives: Math.max(0, T.lives), xp: xp,
+      perfect: perfect, completed: completed, over: over, record: isRecord, date: new Date(now).toISOString()
+    };
+    tr.history.unshift(rec);
+    if (tr.history.length > 20) tr.history.length = 20;
+    if (xp > 0) addXp(xp);
+    save();
+    TR = null;
+    const view = $('#view'); if (!view) return;
+    view.innerHTML = triviaEndHtml(rec, T);
+    refreshChrome();
+    if (FX && FX.triviaEnd) FX.triviaEnd(view);
+    if (xp > 0) setTimeout(function () { toast('+' + xp + ' XP · ' + (perfect ? '¡Ronda perfecta!' : 'Trivia completada')); }, 420);
+  }
+
+  function mountTrivia() {
+    clearTrivia();
+    const r = parseHash();
+    const deck = DECKBY[r.seg[1]];
+    if (!deck) return;
+    TR = {
+      deckId: deck.id, deck: deck, qs: buildTriviaRound(deck), cur: 0, score: 0, streak: 0, maxStreak: 0,
+      lives: TRIVIA_LIVES, correct: 0, results: [], status: 'playing', locked: false,
+      lifelineUsed: false, lifelineActive: false, hidden: [], limit: TRIVIA_TIME, remaining: TRIVIA_TIME,
+      paused: false, _last: Date.now(), autoTimer: null, autoPending: false, startedAt: Date.now()
+    };
+    const hud = $('#triviaHudWrap'); if (hud) hud.innerHTML = triviaHudHtml();
+    renderTriviaCard();
+    updateTriviaTimer();
+    updateTriviaHud();
+    startTriviaTimer();
+  }
+
+  /* ==========================================================================
      9. MOTOR DE EVALUACIÓN
      ========================================================================== */
   function shuffle(arr) {
@@ -1096,7 +1597,7 @@
      ========================================================================== */
   function onClick(e) {
     // Respuesta táctil inmediata (anime.js): rebote breve del control pulsado
-    if (FX) FX.tap(e.target.closest('.btn, .pal-btn, .option-btn, .check-opt, .module-card, .quiz-card, .comic-teaser, .next-module-link, .nav-link'));
+    if (FX) FX.tap(e.target.closest('.btn, .pal-btn, .option-btn, .check-opt, .module-card, .quiz-card, .comic-teaser, .next-module-link, .nav-link, .trivia-deck'));
     const navA = e.target.closest('a.nav-link');
     if (navA) { closeSidebar(); return; }
     if (e.target.closest('#sideScrim')) { closeSidebar(); return; }
@@ -1116,6 +1617,13 @@
       case 'retry-error': startSession('repaso', el.dataset.qid, false); break;
       case 'review-attempt': go('#/resultado/' + el.dataset.id); break;
 
+      case 'start-trivia': go('#/trivia/' + el.dataset.deck); break;
+      case 'trivia-opt': triviaAnswer(Number(el.dataset.i)); break;
+      case 'trivia-next': advanceTrivia(); break;
+      case 'trivia-lifeline': useLifeline(); break;
+      case 'trivia-exit': openTriviaExit(); break;
+      case 'confirm-trivia-exit': closeModal(); clearTrivia(); go('#/trivias'); break;
+
       case 'select-opt': selectOption(Number(el.dataset.i)); break;
       case 'next-q': moveQ(1); break;
       case 'prev-q': moveQ(-1); break;
@@ -1131,7 +1639,7 @@
         closeModal(); go(target); break;
       }
       case 'modal-confirm': { const cb = modalCb; closeModal(); if (cb) cb(); break; }
-      case 'cancel-modal': closeModal(); break;
+      case 'cancel-modal': closeModal(); resumeTrivia(); break;
 
       case 'check-opt': {
         const id = currentLessonId(), L = LESBY[id]; if (!L) break;
@@ -1199,11 +1707,29 @@
   function onKey(e) {
     const modal = $('#modal');
     const modalOpen = modal && !modal.classList.contains('hidden');
-    if (modalOpen) { if (e.key === 'Escape') { e.preventDefault(); closeModal(); } return; }
-    if (e.key === 'Escape') { closeSidebar(); return; }
+    if (modalOpen) { if (e.key === 'Escape') { e.preventDefault(); closeModal(); resumeTrivia(); } return; }
+    if (e.key === 'Escape') {
+      if (TR && parseHash().seg[0] === 'trivia') { openTriviaExit(); return; }
+      closeSidebar(); return;
+    }
     const tgt = e.target;
     if (tgt && tgt.id === 'topSession' && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault(); const s = state.session; if (s) go('#/sesion/' + s.kind + '/' + encodeURIComponent(s.arg)); return;
+    }
+    if (TR && parseHash().seg[0] === 'trivia') {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const tag = (tgt && tgt.tagName ? tgt.tagName : '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (TR.status === 'playing') {
+        const k = (e.key || '').toLowerCase();
+        const q = TR.qs[TR.cur];
+        if (k >= '1' && k <= '4') { e.preventDefault(); triviaAnswer(Number(k) - 1); }
+        else if (q.type === 'vf' && (k === 'v' || k === 'f')) { e.preventDefault(); triviaAnswer(k === 'v' ? 0 : 1); }
+        else if (k.length === 1 && 'abcd'.indexOf(k) >= 0) { e.preventDefault(); triviaAnswer('abcd'.indexOf(k)); }
+      } else if (TR.status === 'feedback' && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault(); advanceTrivia();
+      }
+      return;
     }
     if (!S) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -1224,14 +1750,21 @@
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
     const modal = $('#modal');
-    if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+    if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) { closeModal(); resumeTrivia(); } });
+    document.addEventListener('visibilitychange', function () {
+      if (!TR) return;
+      if (document.hidden) TR.paused = true;
+      else if (TR.paused && (!modal || modal.classList.contains('hidden'))) resumeTrivia();
+    });
     window.addEventListener('beforeunload', function () { if (S) { state.session = S; save(); } });
 
     // Pequeña API de depuración / pruebas automatizadas
     window.PREESBAS = {
       getState: function () { return state; },
       getSession: function () { return S; },
-      reset: function () { state = defaultState(); S = null; save(); renderRoute({ scroll: false }); }
+      getTrivia: function () { return TR; },
+      getTriviaDecks: function () { return TRIVIA_DECKS; },
+      reset: function () { state = defaultState(); S = null; clearTrivia(); save(); renderRoute({ scroll: false }); }
     };
   }
 

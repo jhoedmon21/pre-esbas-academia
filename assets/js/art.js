@@ -45,7 +45,8 @@
       expand: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
       minus: '<path d="M5 12h14"/>',
       plus: '<path d="M12 5v14M5 12h14"/>',
-      camera: '<path d="M3.5 8.5h9.2a1 1 0 0 1 1 1v1.4l5-2.9v8l-5-2.9v1.4a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z"/><circle cx="8" cy="12.5" r="1.6"/>'
+      camera: '<path d="M3.5 8.5h9.2a1 1 0 0 1 1 1v1.4l5-2.9v8l-5-2.9v1.4a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z"/><circle cx="8" cy="12.5" r="1.6"/>',
+      bolt: '<path d="M13 2.5 5 13.5h6L10.5 21.5 19 10.5h-6z"/>'
     };
     return paths[name] || paths.spark;
   };

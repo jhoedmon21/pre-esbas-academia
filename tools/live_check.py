@@ -30,6 +30,7 @@ with sync_playwright() as p:
     ok("modules 6", page.evaluate("(window.COURSE_MODULES||[]).length") == 6)
     ok("questions 100", page.evaluate("((window.QUESTION_BANK||{}).questions||[]).length") == 100)
     ok("comics 6", page.evaluate("(window.COMICS||[]).length") == 6)
+    ok("trivia decks 7", page.evaluate("(window.TRIVIA_DATA && window.PREESBAS) ? window.PREESBAS.getTriviaDecks().length : 0") == 7)
     ok("no console errors (home)", not errors, errors[:3])
     ok("no failed requests (home)", not failed, failed[:3])
 
@@ -67,6 +68,16 @@ with sync_playwright() as p:
     page.goto(URL + "#/evaluacion", wait_until="load")
     page.wait_for_selector("[data-action='start-final'], [data-action='start-exam'], .eval-card, .exam-card", state="attached", timeout=15000)
     ok("evaluacion vista", page.locator("#view").inner_text().strip() != "")
+
+    # Trivias: lobby + partida
+    page.goto(URL + "#/trivias", wait_until="load")
+    page.wait_for_selector(".trivia-deck", state="attached", timeout=15000)
+    ok("trivias: lobby 6 decks", page.locator(".trivia-deck").count() == 6)
+    page.click(".trivia-feature [data-action='start-trivia']")
+    page.wait_for_selector("#triviaHudWrap #triviaHud", timeout=8000)
+    ok("trivias: HUD renderizado", page.locator("#triviaHud").count() == 1)
+    ok("trivias: 3 corazones", page.locator("#trHearts .th-heart").count() == 3)
+    ok("trivias: timer 15 s", page.locator("#trTimerText").text_content().strip() == "15")
 
     # PDF en vivo
     r = ctx.request.get(URL + "assets/pdf/Banco_Preguntas_Aspirantes_CGBVP.pdf")
